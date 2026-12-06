@@ -1,0 +1,7 @@
+# Security headers for Cloudflare Pages (same set as MyLoyKrathong).
+# No CSP yet: three.js and MediaPipe load from cdn.jsdelivr.net, the hand model from storage.googleapis.com and fonts
+# from Google Fonts. The camera is allowed for this site only (hand tracking); everything else stays off.
+/*
+  X-Content-Type-Options: nosniff
+  Referrer-Policy: strict-origin-when-cross-origin
+  Permissions-Policy: camera=(self), microphone=(), geolocation=(), payment=(), usb=()

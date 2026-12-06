@@ -1,0 +1,876 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>ASCII Gesture Swarm</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@500;700&family=IBM+Plex+Mono:wght@400;700&display=swap">
+<style>
+/* Layout: full-bleed ASCII swarm; status text top and bottom-left, formation name bottom centre, camera preview top-right,
+   settings card behind the hamburger bottom-left (full width on phones). Same shell as the ASCII snowy night. */
+:root {
+  --bg: #04060e;
+  --hud: #7d8299;
+  --gold: #ffc337;
+  --rec: #ff3b3b;
+  --ink: #e8ebf5;
+  --ink-dim: rgba(232, 235, 245, .58);
+  --card: rgba(8, 10, 20, .78);
+  --edge: rgba(232, 235, 245, .14);
+  --accent: #46f08c;
+  --font-display: "Chakra Petch", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-data: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+  color-scheme: dark;
+}
+html, body { margin: 0; height: 100%; background: var(--bg); overflow: hidden; }
+[hidden] { display: none !important; }   /* .panel, .cam and .nogl set display, which would beat the hidden attribute */
+body { font-family: var(--font-data); color: var(--hud); }
+canvas#c { display: block; width: 100vw; height: 100vh; cursor: crosshair; touch-action: none; }
+canvas#c:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.hud { position: fixed; font-size: 12px; line-height: 1.45; pointer-events: none; white-space: pre; }
+#hud-bl { left: 16px; bottom: calc(16px + 44px + 10px + env(safe-area-inset-bottom, 0px)); }
+#hud-tr { right: 12px; top: 10px; color: var(--gold); }
+#hud-tl { left: 12px; top: 10px; color: var(--rec); }
+.form-label {
+  position: fixed; left: 50%; bottom: calc(18px + env(safe-area-inset-bottom, 0px)); transform: translateX(-50%);
+  margin: 0; pointer-events: none; text-align: center;
+  font: 700 .86rem/1.2 var(--font-display); letter-spacing: .18em; text-transform: uppercase; color: var(--accent);
+  text-shadow: 0 0 12px rgba(70, 240, 140, .55);
+}
+.form-label small { display: block; margin-top: 2px; font: 400 .62rem/1.2 var(--font-data); letter-spacing: .08em; color: var(--ink-dim); text-shadow: none; }
+
+.menu-btn {
+  position: fixed; left: 16px; bottom: calc(16px + env(safe-area-inset-bottom, 0px));
+  width: 44px; height: 44px; display: grid; place-items: center; cursor: pointer;
+  background: var(--card); border: 1px solid var(--edge); border-radius: 12px; color: var(--ink);
+  -webkit-backdrop-filter: blur(16px); backdrop-filter: blur(16px);
+}
+.menu-btn:hover { border-color: var(--ink-dim); }
+.menu-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.menu-btn .bars { position: relative; width: 18px; height: 12px; }
+.menu-btn .bars span {
+  position: absolute; left: 0; width: 100%; height: 2px; border-radius: 2px; background: currentColor;
+  transition: transform .2s ease, opacity .2s ease, top .2s ease;
+}
+.menu-btn .bars span:nth-child(1) { top: 0; }
+.menu-btn .bars span:nth-child(2) { top: 5px; }
+.menu-btn .bars span:nth-child(3) { top: 10px; }
+.menu-btn[aria-expanded="true"] .bars span:nth-child(1) { top: 5px; transform: rotate(45deg); }
+.menu-btn[aria-expanded="true"] .bars span:nth-child(2) { opacity: 0; }
+.menu-btn[aria-expanded="true"] .bars span:nth-child(3) { top: 5px; transform: rotate(-45deg); }
+@media (prefers-reduced-motion: reduce) { .menu-btn .bars span { transition: none; } }
+
+.panel {
+  position: fixed; left: 16px; bottom: calc(16px + 44px + 8px + env(safe-area-inset-bottom, 0px));
+  max-height: calc(100% - 100px); overflow-y: auto;
+  width: min(340px, calc(100% - 32px));
+  display: grid; gap: 10px; padding: 14px;
+  background: var(--card); border: 1px solid var(--edge); border-radius: 12px; color: var(--ink);
+  font-family: var(--font-display);
+  -webkit-backdrop-filter: blur(16px); backdrop-filter: blur(16px);
+}
+.panel h1 { margin: 0; font-size: .95rem; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; }
+.field { display: grid; gap: 4px; }
+.field-label, .row label { font-family: var(--font-data); font-size: .68rem; letter-spacing: .06em; text-transform: uppercase; color: var(--ink-dim); }
+.row { display: grid; grid-template-columns: 82px 1fr 64px; align-items: center; gap: 8px; }
+.row input[type="range"] { width: 100%; accent-color: var(--accent); min-width: 0; }
+.row output { font-family: var(--font-data); font-size: .72rem; text-align: right; font-variant-numeric: tabular-nums; color: var(--ink); }
+.panel input:focus-visible, .seg button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.seg { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 2px; padding: 2px; border: 1px solid var(--edge); border-radius: 8px; background: rgba(255, 255, 255, .04); }
+.seg button {
+  font: 500 .8rem/1 var(--font-display); color: var(--ink-dim);
+  background: transparent; border: 0; border-radius: 6px; padding: 7px 4px; cursor: pointer;
+}
+.seg button:hover { color: var(--ink); }
+.seg button[aria-pressed="true"] { color: var(--bg); background: var(--accent); }
+.note { margin: 0; font-family: var(--font-data); font-size: .66rem; line-height: 1.5; color: var(--ink-dim); }
+.cam-msg { color: var(--gold); }
+
+@media (max-width: 480px) {
+  .panel { width: calc(100% - 32px); gap: 8px; padding: 12px; }
+  .seg button { font-size: .72rem; }
+}
+
+.hint {
+  position: fixed; right: 16px; bottom: calc(16px + env(safe-area-inset-bottom, 0px));
+  margin: 0; max-width: calc(50% - 120px); text-align: right;
+  font-family: var(--font-data); font-size: .7rem; letter-spacing: .04em; color: var(--ink-dim);
+  pointer-events: none; transition: opacity .6s ease;
+}
+.hint.gone { opacity: 0; }
+
+/* camera preview: mirrored, so it moves like a mirror; the landmarks are drawn on the canvas over it */
+.cam {
+  position: fixed; right: 12px; top: 34px; width: 176px; aspect-ratio: 4 / 3; overflow: hidden;
+  border: 1px solid var(--edge); border-radius: 10px; background: #000; pointer-events: none;
+}
+.cam video, .cam canvas { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; transform: scaleX(-1); }
+.cam video { opacity: .55; }
+.cam span {
+  position: absolute; left: 6px; bottom: 4px; font: 500 .66rem/1.2 var(--font-data); color: var(--accent);
+  text-shadow: 0 0 4px #000;
+}
+
+.nogl {
+  position: fixed; inset: 0; display: grid; place-items: center; padding: 16px;
+  text-align: center; color: var(--ink-dim); font-size: .95rem;
+}
+
+/* visit counter (functions/api/visits.js); hidden when the counter cannot be reached */
+.visits {
+  position: fixed; z-index: 20; pointer-events: none;
+  padding: 6px 12px; border-radius: 999px; font: 500 .76rem/1.2 system-ui, sans-serif;
+  color: rgba(255,255,255,.78); background: rgba(10,14,24,.55); border: 1px solid rgba(255,255,255,.14);
+  -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px); font-variant-numeric: tabular-nums;
+}
+.visits { left: 16px; top: 16px; }
+@media (max-width: 520px) { .visits { font-size: .7rem; padding: 4px 10px; } }
+</style>
+</head>
+<body>
+<canvas id="c" tabindex="0" aria-label="A swarm of a thousand glowing green and gold darts on a night sky, drawn in coloured ASCII letters. It follows your hand or the mouse and changes shape with the gesture: a flowing swarm, a rain of swords under a golden ring, a burst, or a spinning ball. Keys 1 to 4 pick the shape and a click bursts the swarm."></canvas>
+<div class="visits" id="visits" hidden></div>
+<div class="hud" id="hud-tl"></div>
+<div class="hud" id="hud-tr"></div>
+<div class="hud" id="hud-bl"></div>
+<p class="form-label" id="form-label"></p>
+
+<div class="cam" id="cam" hidden>
+  <video id="video" playsinline muted></video>
+  <canvas id="cam-c" width="320" height="240"></canvas>
+  <span id="cam-g"></span>
+</div>
+
+<button class="menu-btn" id="menu" type="button" aria-label="Settings" aria-expanded="false" aria-controls="panel">
+  <span class="bars" aria-hidden="true"><span></span><span></span><span></span></span>
+</button>
+
+<form class="panel" id="panel" autocomplete="off" hidden>
+  <h1>ASCII Gesture Swarm</h1>
+  <div class="field">
+    <span class="field-label" id="form-l">Formation</span>
+    <div class="seg" role="group" aria-labelledby="form-l">
+      <button type="button" data-form="tour" aria-pressed="true">Tour</button>
+      <button type="button" data-form="swarm" aria-pressed="false">Swarm</button>
+      <button type="button" data-form="rain" aria-pressed="false">Swords</button>
+      <button type="button" data-form="burst" aria-pressed="false">Burst</button>
+      <button type="button" data-form="ball" aria-pressed="false">Vortex</button>
+    </div>
+  </div>
+  <div class="field">
+    <span class="field-label" id="cam-label">Hand tracking</span>
+    <div class="seg" role="group" aria-labelledby="cam-label">
+      <button type="button" id="cam-btn" aria-pressed="false">Use camera</button>
+    </div>
+    <p class="note cam-msg" id="cam-msg" role="status" hidden></p>
+  </div>
+  <div class="row"><label for="cell">Cell size</label><input id="cell" type="range" min="0" max="4" step="1" value="1"><output for="cell" id="cell-v">5 px</output></div>
+  <div class="field">
+    <span class="field-label" id="cap-label">Capture</span>
+    <div class="seg" role="group" aria-labelledby="cap-label">
+      <button type="button" id="shot">Screenshot</button>
+      <button type="button" id="rec" aria-pressed="false">Record</button>
+    </div>
+  </div>
+  <p class="note">With the camera on: flat hand to lead the swarm, rock sign (index and little finger up) for sword rain, open spread palm to burst, fist for the vortex ball. The video stays in this browser; nothing is uploaded. Without it: move the mouse, click to burst. Keys: 1-4 formation · 0 tour · C camera · H cell size · S screenshot · V record · Space pause · R restart.</p>
+</form>
+
+<p class="hint" id="hint">Move the mouse · 1-4 formation · click to burst</p>
+
+<div class="nogl" id="nogl" hidden>This page needs WebGL. Turn on hardware acceleration in your browser, then reload.</div>
+
+<script type="importmap">
+{ "imports": {
+  "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+} }
+</script>
+<script type="module">
+import * as THREE from 'three';
+
+// SIM-START: the simulation. Plain JavaScript (no THREE, no DOM), so checks/sim-check.mjs can cut it out and run it.
+// The Python terminal version ports this block line for line; keep the two in step. The view is WORLD_H units
+// tall with y up from the bottom edge; x runs across. Every dart also has a depth z: it is drawn at scale
+// FOCAL / (FOCAL + z) around the middle of the view, so far darts are smaller, dimmer and closer to the middle.
+const TAU = Math.PI * 2;
+const FORMS = ['swarm', 'rain', 'burst', 'ball'];
+const FORM_NAMES = { swarm: 'swarm', rain: 'sword rain', burst: 'burst', ball: 'vortex ball' };
+const WORLD_H = 60;
+const N_DARTS = 1000, N_STARS = 260;
+const FOCAL = 80, Z_NEAR = -20, Z_FAR = 25;
+const DART_L = 2.2, SWORD_L = 4.4, STEP = 0.3;
+const TRAIL_N = 80, TRAIL_DT = 0.04;        // the hand's path, sampled every TRAIL_DT s, that the swarm streams along
+const HAND_IDLE = 3, TOUR_EVERY = 9;        // with no hand for HAND_IDLE s it drifts on its own; the tour changes shape every TOUR_EVERY s
+const BURST_R = 16, BURST_KICK = 42, BALL_R = 8, VMAX = 60;
+const HALO_Y = 0.84;                        // the sword rain's ring floats at this fraction of the view's height
+const GOLD = [1.0, 0.74, 0.18], GREENS = [[0.22, 1.0, 0.42], [0.5, 1.0, 0.26], [0.2, 0.92, 0.62]];
+
+function rng(seed) {
+  let a = seed >>> 0;
+  const r = () => { a = (a + 0x6D2B79F5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+  r.uniform = (lo, hi) => lo + (hi - lo) * r();
+  return r;
+}
+function hash2(x, y) {
+  let h = (Math.imul(x | 0, 374761393) + Math.imul(y | 0, 668265263)) | 0;
+  h = Math.imul(h ^ (h >>> 13), 1274126177);
+  return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
+}
+function vnoise(x, y) {
+  const xi = Math.floor(x), yi = Math.floor(y), xf = x - xi, yf = y - yi;
+  const u = xf * xf * (3 - 2 * xf), v = yf * yf * (3 - 2 * yf);
+  const a = hash2(xi, yi), b = hash2(xi + 1, yi), c = hash2(xi, yi + 1), d = hash2(xi + 1, yi + 1);
+  return a + (b - a) * u + (c - a) * v + (a - b - c + d) * u * v;
+}
+const clamp = (x, lo, hi) => Math.min(hi, Math.max(lo, x));
+
+function makeSim(aspect, seed = 1, form = 'tour') {
+  const Wu = WORLD_H * aspect, H = WORLD_H;
+  const sim = { seed, Wu, Hu: H, t: 0, r: rng(seed * 977 + 13), form: 'swarm', tour: true, tourTimer: TOUR_EVERY,
+                hand: [Wu / 2, H / 2], handT: -1e9, trail: [], trailAcc: 0, halo: 0, flash: 0, darts: [], stars: [] };
+  const r = sim.r;
+  for (let i = 0; i < N_STARS; i++) {
+    const x = r() * Wu, y = r() * H, b = 0.06 + 0.3 * r() * r();
+    sim.stars.push([x, y, b]);
+  }
+  for (let i = 0; i < N_DARTS; i++) {
+    const cz = 1 - 2 * (i + 0.5) / N_DARTS, ph = i * 2.399963229728653;     // the burst: all the way round, a little depth
+    const dl = Math.sqrt(1 + 0.1225 * cz * cz);
+    const dir = [Math.cos(ph) / dl, Math.sin(ph) / dl, 0.35 * cz / dl];
+    const ta = Math.acos(1 - 2 * r()), tb = r() * TAU;                       // the vortex orbit: an axis in any direction
+    const n = [Math.sin(ta) * Math.cos(tb), Math.cos(ta), Math.sin(ta) * Math.sin(tb)];
+    const ul = Math.sqrt(n[1] * n[1] + n[0] * n[0]);
+    const u = ul > 1e-6 ? [n[1] / ul, -n[0] / ul, 0] : [1, 0, 0];             // n × z, then normalised
+    const w = [n[1] * u[2] - n[2] * u[1], n[2] * u[0] - n[0] * u[2], n[0] * u[1] - n[1] * u[0]];   // n × u
+    const gold = r() < 0.28, g = GREENS[Math.floor(r() * 3)];
+    const x = r() * Wu, y = r() * H, z = Z_NEAR + (Z_FAR - Z_NEAR) * r();
+    const lag = r(), off = [r() * 2 - 1, r() * 2 - 1, r() * 2 - 1], wph = r() * TAU;
+    const colX = Wu / 2 + (r() - 0.5) * Wu * 1.4, colZ = Z_NEAR + (Z_FAR - Z_NEAR) * r(), fall = 6 + 10 * r();
+    const rr = r(), th = r() * TAU, om = 2.2 + r();
+    sim.darts.push({ p: [x, y, z], v: [0, 0, 0], o: [1, 0, 0], col: gold ? GOLD : g, lag, off, wph,
+                     colX, colZ, fall, dir, rr, u, w, th, om });
+  }
+  for (let i = 0; i < TRAIL_N; i++) sim.trail.push([sim.hand[0], sim.hand[1]]);
+  setForm(sim, form);
+  return sim;
+}
+
+// The hand's own path when nobody is moving it: a slow figure across the middle of the view.
+function idlePath(sim) {
+  return [sim.Wu * (0.5 + 0.32 * Math.sin(0.45 * sim.t)), sim.Hu * (0.52 + 0.22 * Math.sin(0.71 * sim.t + 1))];
+}
+function setHand(sim, x, y) { sim.hand[0] = x; sim.hand[1] = y; sim.handT = sim.t; }
+function enterForm(sim, form) {
+  sim.form = form;
+  if (form === 'burst') kick(sim);
+  if (form === 'rain') for (const d of sim.darts) d.v[1] += 20 + 30 * d.rr;   // the swords fly up first, then rain down
+}
+// A gesture, key or click: picks the shape and ends the tour. 'tour' starts the tour again. Anything else is ignored.
+function setForm(sim, form) {
+  if (form === 'tour') { sim.tour = true; sim.tourTimer = TOUR_EVERY; return true; }
+  if (!FORMS.includes(form)) return false;
+  sim.tour = false;
+  enterForm(sim, form);
+  return true;
+}
+// The burst: every dart is thrown outward along its own direction.
+function kick(sim) {
+  for (const d of sim.darts) {
+    const f = BURST_KICK * (0.6 + 0.4 * d.rr);
+    d.v[0] += d.dir[0] * f; d.v[1] += d.dir[1] * f; d.v[2] += d.dir[2] * f;
+  }
+  sim.flash = 1;
+}
+// A click at (x, y): the hand jumps there and the swarm bursts from it.
+function poke(sim, x, y) {
+  setHand(sim, x, y);
+  setForm(sim, 'burst');
+  return 'burst';
+}
+
+function stepDart(sim, d, i, dt) {
+  const p = d.p, v = d.v, f = sim.form, t = sim.t, hx = sim.hand[0], hy = sim.hand[1];
+  let a0, a1, a2, aim = null;
+  if (f === 'swarm') {                     // stream along the hand's recent path, in a loose rippling flock
+    const q = sim.trail[Math.floor(d.lag * (TRAIL_N - 1))];
+    const tx = q[0] + d.off[0] * 10, ty = q[1] + d.off[1] * 4.5 + 5 * Math.sin(1.6 * t + d.lag * 10), tz = d.off[2] * 12;
+    a0 = 4 * (tx - p[0]) - 2.6 * v[0] + 12 * (vnoise(p[0] * 0.15 + t * 0.4, p[1] * 0.15 + i * 0.013) - 0.5);
+    a1 = 4 * (ty - p[1]) - 2.6 * v[1] + 12 * (vnoise(p[0] * 0.15 + 7.3, p[1] * 0.15 - t * 0.4) - 0.5);
+    a2 = 4 * (tz - p[2]) - 2.6 * v[2];
+  } else if (f === 'rain') {               // fall in columns, swords pointing down
+    a0 = 5 * (d.colX - p[0]) - 3.5 * v[0];
+    a1 = 1.2 * (-d.fall - v[1]);
+    a2 = 5 * (d.colZ - p[2]) - 3.5 * v[2];
+    aim = [0, -1, 0];
+  } else if (f === 'burst') {              // a hollow shell around the hand, every dart pointing out
+    const R = BURST_R * (0.5 + 0.5 * d.rr) * (1 + 0.06 * Math.sin(2 * t + d.wph));
+    a0 = 7 * (hx + d.dir[0] * R - p[0]) - 4.2 * v[0];
+    a1 = 7 * (hy + d.dir[1] * R - p[1]) - 4.2 * v[1];
+    a2 = 7 * (d.dir[2] * R - p[2]) - 4.2 * v[2];
+    aim = d.dir;
+  } else {                                 // a tight ball spinning around the hand, each dart on its own tilted orbit
+    d.th += d.om * dt;
+    const c = Math.cos(d.th), s = Math.sin(d.th), R = BALL_R * (0.85 + 0.15 * d.rr);
+    a0 = 22 * (hx + R * (d.u[0] * c + d.w[0] * s) - p[0]) - 7 * v[0];
+    a1 = 22 * (hy + R * (d.u[1] * c + d.w[1] * s) - p[1]) - 7 * v[1];
+    a2 = 22 * (R * (d.u[2] * c + d.w[2] * s) - p[2]) - 7 * v[2];
+    aim = [d.w[0] * c - d.u[0] * s, d.w[1] * c - d.u[1] * s, d.w[2] * c - d.u[2] * s];
+  }
+  v[0] += a0 * dt; v[1] += a1 * dt; v[2] += a2 * dt;
+  const sp = Math.sqrt(v[0] * v[0] + v[1] * v[1] + v[2] * v[2]);
+  if (sp > VMAX) { const k = VMAX / sp; v[0] *= k; v[1] *= k; v[2] *= k; }
+  p[0] += v[0] * dt; p[1] += v[1] * dt; p[2] += v[2] * dt;
+  if (f === 'rain' && p[1] < -0.3 * sim.Hu) p[1] += 1.6 * sim.Hu;      // a sword that falls out of view comes in again at the top
+  if (aim === null) aim = sp > 0.5 ? [v[0] / sp, v[1] / sp, v[2] / sp] : d.o;
+  const e = Math.min(1, dt * 10), o = d.o;
+  o[0] += (aim[0] - o[0]) * e; o[1] += (aim[1] - o[1]) * e; o[2] += (aim[2] - o[2]) * e;
+  const ol = Math.sqrt(o[0] * o[0] + o[1] * o[1] + o[2] * o[2]);
+  if (ol > 1e-9) { o[0] /= ol; o[1] /= ol; o[2] /= ol; }
+}
+function stepOnce(sim, dt) {
+  sim.t += dt;
+  if (sim.tour) {
+    sim.tourTimer -= dt;
+    if (sim.tourTimer <= 0) { sim.tourTimer += TOUR_EVERY; enterForm(sim, FORMS[(FORMS.indexOf(sim.form) + 1) % FORMS.length]); }
+  }
+  if (sim.t - sim.handT > HAND_IDLE) {
+    const q = idlePath(sim), k = Math.min(1, dt * 1.5);
+    sim.hand[0] += (q[0] - sim.hand[0]) * k; sim.hand[1] += (q[1] - sim.hand[1]) * k;
+  }
+  sim.trailAcc += dt;
+  while (sim.trailAcc >= TRAIL_DT) {
+    sim.trailAcc -= TRAIL_DT;
+    sim.trail.pop();
+    sim.trail.unshift([sim.hand[0], sim.hand[1]]);
+  }
+  sim.halo += ((sim.form === 'rain' ? 1 : 0) - sim.halo) * Math.min(1, dt * 2);
+  sim.flash = Math.max(0, sim.flash - dt * 1.8);
+  for (let i = 0; i < sim.darts.length; i++) stepDart(sim, sim.darts[i], i, dt);
+}
+// Long frames are split into steps of at most 1/30 s, so the springs stay steady.
+function stepSim(sim, dt) {
+  const n = Math.max(1, Math.ceil(dt * 30 - 1e-9)), h = dt / n;
+  for (let i = 0; i < n; i++) stepOnce(sim, h);
+}
+
+function statusText(sim) {
+  const mode = sim.tour ? `tour, next in ${Math.ceil(sim.tourTimer)} s` : 'hand control';
+  return `gesture swarm · ${FORM_NAMES[sim.form]} · ${mode} · ${sim.darts.length} darts`;
+}
+
+// ---- drawing as points: push(x, y, r, g, b, size, layer). Layers: 0 stars (static), 1 darts, swords and the ring
+// (brightest wins where they overlap), 2 soft additive glow.
+function emitStatic(sim, push) {
+  for (const s of sim.stars) push(s[0], s[1], s[2] * 0.8, s[2] * 0.86, s[2], 0.3, 0);
+}
+function emitDart(push, d, x, y, s, k, grow) {
+  const c = d.col, o = d.o;
+  const sp = Math.sqrt(d.v[0] * d.v[0] + d.v[1] * d.v[1] + d.v[2] * d.v[2]);
+  const len = DART_L * s * grow * (0.75 + 0.8 * Math.min(1, sp / 30));
+  const n = Math.max(1, Math.ceil(len / STEP - 1e-9));
+  for (let j = 0; j <= n; j++) {
+    const f = j / n, b = k * (1 - 0.8 * f), wh = j === 0 ? 0.35 : 0;     // a white-hot head and a fading tail
+    push(x - o[0] * len * f, y - o[1] * len * f, (c[0] + (1 - c[0]) * wh) * b, (c[1] + (1 - c[1]) * wh) * b, (c[2] + (1 - c[2]) * wh) * b, 0.34 * s, 1);
+  }
+}
+function emitSword(push, d, x, y, s, k) {
+  const c = d.col, L = SWORD_L * s, g = 0.74 * L;                       // the point at (x, y), the guard g above it
+  for (let h = 0; h <= g; h += STEP) {
+    const b = k * (0.45 + 0.55 * h / g);
+    push(x, y + h, c[0] * b, c[1] * b, c[2] * b, 0.38 * s, 1);
+  }
+  for (let q = -0.2 * L; q <= 0.2 * L + 1e-9; q += STEP) push(x + q, y + g, (c[0] + (1 - c[0]) * 0.3) * k, (c[1] + (1 - c[1]) * 0.3) * k, (c[2] + (1 - c[2]) * 0.3) * k, 0.36 * s, 1);
+  for (let h = g + STEP; h <= L; h += STEP) push(x, y + h, c[0] * k * 0.7, c[1] * k * 0.7, c[2] * k * 0.7, 0.34 * s, 1);
+  push(x, y + L + 0.15 * s, k, k * 0.95, k * 0.8, 0.42 * s, 1);         // pommel
+}
+function emitHalo(sim, push) {
+  const cx = sim.Wu / 2 + (sim.hand[0] - sim.Wu / 2) * 0.35, cy = HALO_Y * sim.Hu, t = sim.t, hk = sim.halo;
+  for (let ring = 0; ring < 2; ring++) {
+    const R = Math.min(0.2 * sim.Wu, 22) * (1 - 0.09 * ring), ry = R * 0.17, n = 220;
+    for (let j = 0; j < n; j++) {
+      const a = j / n * TAU + (ring ? -0.25 : 0.3) * t;
+      const x = cx + R * Math.cos(a), y = cy + ry * Math.sin(a);
+      const b = hk * (0.7 + 0.3 * Math.sin(5 * a - 3 * t));
+      push(x, y, b, b * 0.88, b * 0.6, 0.44, 1);
+      if (j % 6 === 0) push(x, y, 0.3 * hk, 0.18 * hk, 0.05 * hk, 4.5, 2);
+    }
+  }
+}
+function emitDynamic(sim, push) {
+  const cx = sim.Wu / 2, cy = sim.Hu / 2, swords = sim.halo > 0.5, grow = sim.form === 'burst' ? 1.7 : sim.form === 'ball' ? 1.3 : 1;
+  for (let i = 0; i < sim.darts.length; i++) {
+    const d = sim.darts[i], p = d.p, s = FOCAL / (FOCAL + p[2]);
+    const x = cx + (p[0] - cx) * s, y = cy + (p[1] - cy) * s;
+    const k = 0.5 + 0.55 * clamp((s - 0.76) / 0.57, 0, 1);            // near darts brighter
+    if (swords) emitSword(push, d, x, y, s, k);
+    else emitDart(push, d, x, y, s, k, grow);
+    if (i % 8 === 0) push(x, y, d.col[0] * 0.09 * k, d.col[1] * 0.09 * k, d.col[2] * 0.09 * k, 3.4 * s, 2);
+  }
+  if (sim.halo > 0.02) emitHalo(sim, push);
+  if (sim.flash > 0.01) push(sim.hand[0], sim.hand[1], 0.25 * sim.flash, 0.6 * sim.flash, 0.35 * sim.flash, 30 * sim.flash, 2);
+}
+// SIM-END
+
+// ---------- config ----------
+const params = new URLSearchParams(location.search);
+const RAMP = ' .,:-~=+*vxo%#&W@';
+const CELL_SIZES = [4, 5, 6, 8, 10];
+const SEED = 1;
+const LAYER_MAX = [300, 32000, 1200];
+const START_FORMS = ['tour', ...FORMS];
+// Colour management off before the first THREE.Color is built, so colours reach the shaders unchanged.
+THREE.ColorManagement.enabled = false;
+const BG = new THREE.Color(0x04060e);
+
+const state = {
+  form: START_FORMS.includes(params.get('form')) ? params.get('form') : 'tour',
+  paused: false, cellIdx: 1, recording: false, camera: false,
+};
+const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
+if (reduceMotion.matches) state.paused = true;
+
+// ---------- renderer + ASCII pass ----------
+const canvas = document.getElementById('c');
+let renderer;
+try {
+  renderer = new THREE.WebGLRenderer({ canvas, antialias: false, preserveDrawingBuffer: false });
+} catch (err) {
+  document.getElementById('nogl').hidden = false;
+  throw err;
+}
+renderer.outputColorSpace = THREE.LinearSRGBColorSpace;
+renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
+
+let rt = null, grid = { cols: 1, rows: 1, cw: 8, ch: 14 }, aspect = 1;
+const asciiUniforms = {
+  uScene: { value: null }, uAtlas: { value: null }, uGrid: { value: new THREE.Vector2() },
+  uCell: { value: new THREE.Vector2() }, uCount: { value: RAMP.length }, uBg: { value: BG },
+};
+const asciiMat = new THREE.ShaderMaterial({
+  uniforms: asciiUniforms,
+  vertexShader: `void main(){ gl_Position = vec4(position.xy, 0.0, 1.0); }`,
+  fragmentShader: `
+    uniform sampler2D uScene, uAtlas; uniform vec2 uGrid, uCell; uniform float uCount; uniform vec3 uBg;
+    void main(){
+      vec2 cell = floor(gl_FragCoord.xy / uCell);
+      vec3 c = texture2D(uScene, (cell + 0.5) / uGrid).rgb;
+      float lum = max(max(c.r, c.g), c.b);
+      float idx = floor(clamp(pow(lum, 0.75) * 1.1, 0.0, 0.999) * uCount);
+      vec2 local = fract(gl_FragCoord.xy / uCell);
+      float g = texture2D(uAtlas, vec2((idx + local.x) / uCount, local.y)).a;
+      vec3 col = c / max(lum, 1e-3) * (0.45 + 0.75 * lum);
+      gl_FragColor = vec4(mix(uBg, col, g), 1.0);
+    }`,
+  depthTest: false, depthWrite: false,
+});
+const asciiScene = new THREE.Scene();
+asciiScene.add(new THREE.Mesh(new THREE.PlaneGeometry(2, 2), asciiMat));
+const screenCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
+
+function buildAtlas(cw, ch) {
+  const cv = document.createElement('canvas');
+  cv.width = cw * RAMP.length; cv.height = ch;
+  const ctx = cv.getContext('2d');
+  ctx.fillStyle = '#fff'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.font = `bold ${Math.round(ch * 0.82)}px Menlo, Consolas, "DejaVu Sans Mono", monospace`;
+  [...RAMP].forEach((s, i) => ctx.fillText(s, i * cw + cw / 2, ch / 2 + 1));
+  const tex = new THREE.CanvasTexture(cv);
+  tex.minFilter = tex.magFilter = THREE.NearestFilter;
+  tex.generateMipmaps = false;
+  return tex;
+}
+
+// ---------- scene: the night sky (one shader), then three point layers ----------
+// The sky is the same formula as the terminal version's static cells: deep navy, a touch lighter low down, kept below the first glyph so it reads as empty night.
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x000000);
+const camera = new THREE.OrthographicCamera(0, 1, WORLD_H, 0, -1, 1);
+
+const skyUniforms = { uSize: { value: new THREE.Vector2(1, WORLD_H) } };
+const skyMat = new THREE.ShaderMaterial({
+  uniforms: skyUniforms, depthTest: false, depthWrite: false,
+  vertexShader: `varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
+  fragmentShader: `
+    precision highp float;
+    uniform vec2 uSize; varying vec2 vUv;
+    void main(){
+      float y = vUv.y * uSize.y;
+      vec3 col = vec3(0.004, 0.005, 0.012) + vec3(0.004, 0.0015, 0.006) * pow(1.0 - y / uSize.y, 6.0);  // stays under the first glyph (lum 0.02): no false horizon
+      gl_FragColor = vec4(col, 1.0);
+    }`,
+});
+const skyMesh = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), skyMat);
+skyMesh.frustumCulled = false;
+skyMesh.renderOrder = 0;
+scene.add(skyMesh);
+
+const pointUniforms = { uPx: { value: 1 } };
+// kind: 'square' (solid, drawn over), 'max' (solid, the brightest colour wins) or 'glow' (soft additive)
+function makeLayer(max, kind) {
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(max * 3), 3));
+  geo.setAttribute('color', new THREE.BufferAttribute(new Float32Array(max * 3), 3));
+  geo.setAttribute('size', new THREE.BufferAttribute(new Float32Array(max), 1));
+  geo.setDrawRange(0, 0);
+  const frag = kind === 'glow'
+    ? `varying vec3 vCol; void main(){ float r = length(gl_PointCoord - 0.5) * 2.0; if (r > 1.0) discard; gl_FragColor = vec4(vCol * pow(1.0 - r, 2.0), 1.0); }`
+    : `varying vec3 vCol; void main(){ gl_FragColor = vec4(vCol, 1.0); }`;
+  const mat = new THREE.ShaderMaterial({
+    uniforms: pointUniforms, depthTest: false, depthWrite: false,
+    vertexShader: `
+      attribute vec3 color; attribute float size; uniform float uPx; varying vec3 vCol;
+      void main(){ vCol = color; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); gl_PointSize = max(1.0, size * uPx); }`,
+    fragmentShader: frag,
+  });
+  if (kind === 'glow') { mat.transparent = true; mat.blending = THREE.AdditiveBlending; }
+  if (kind === 'max') {
+    mat.transparent = true;
+    mat.blending = THREE.CustomBlending;
+    mat.blendEquation = THREE.MaxEquation;
+    mat.blendSrc = THREE.OneFactor; mat.blendDst = THREE.OneFactor;
+  }
+  const pts = new THREE.Points(geo, mat);
+  pts.frustumCulled = false;
+  pts.userData.n = 0;
+  return pts;
+}
+const KINDS = ['square', 'max', 'glow'];
+const layers = LAYER_MAX.map((max, i) => makeLayer(max, KINDS[i]));
+layers.forEach((L, i) => { L.renderOrder = i + 1; });
+scene.add(...layers);
+const STATIC_LAYERS = [0];
+const DYNAMIC_LAYERS = [1, 2];
+
+function pushPoint(x, y, r, g, b, size, layer) {
+  const L = layers[layer], geo = L.geometry, n = L.userData.n;
+  if (n >= geo.attributes.size.count) return;
+  geo.attributes.position.array.set([x, y, 0], n * 3);
+  geo.attributes.color.array.set([r, g, b], n * 3);
+  geo.attributes.size.array[n] = size;
+  L.userData.n = n + 1;
+}
+function commit(ids) {
+  for (const i of ids) {
+    const geo = layers[i].geometry;
+    geo.setDrawRange(0, layers[i].userData.n);
+    for (const k of ['position', 'color', 'size']) geo.attributes[k].needsUpdate = true;
+  }
+}
+function uploadStatic() {
+  for (const i of STATIC_LAYERS) layers[i].userData.n = 0;
+  emitStatic(sim, pushPoint);
+  commit(STATIC_LAYERS);
+}
+function uploadDynamic() {
+  for (const i of DYNAMIC_LAYERS) layers[i].userData.n = 0;
+  emitDynamic(sim, pushPoint);
+  commit(DYNAMIC_LAYERS);
+}
+
+// ---------- simulation state ----------
+let sim = null;
+let lastClick = '';
+
+function syncView() {
+  skyUniforms.uSize.value.set(sim.Wu, sim.Hu);
+  skyMesh.scale.set(sim.Wu, sim.Hu, 1);
+  skyMesh.position.set(sim.Wu / 2, sim.Hu / 2, 0);
+  camera.left = 0; camera.right = sim.Wu; camera.top = sim.Hu; camera.bottom = 0;
+  camera.updateProjectionMatrix();
+}
+// The view's width sets where the swarm can go, so a new size starts it again.
+function restart() {
+  sim = makeSim(aspect, SEED, state.form);
+  lastClick = '';
+  uploadStatic();
+}
+function changeForm(form) {
+  if (!START_FORMS.includes(form)) return;
+  state.form = form;
+  setForm(sim, form);
+}
+
+function resize() {
+  const w = window.innerWidth, h = window.innerHeight, dpr = renderer.getPixelRatio();
+  renderer.setSize(w, h, false);
+  const size = CELL_SIZES[state.cellIdx];
+  const cw = Math.round(size * dpr), ch = Math.round(size * 1.75 * dpr);
+  const cols = Math.ceil((w * dpr) / cw), rows = Math.ceil((h * dpr) / ch);
+  grid = { cols, rows, cw, ch };
+  // 2 texels per cell across and 3.5 down, so a texel is square on screen.
+  const rw = cols * 2, rh = Math.round(rows * 3.5);
+  if (rt) rt.dispose();
+  rt = new THREE.WebGLRenderTarget(rw, rh, { minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, depthBuffer: false });
+  asciiUniforms.uScene.value = rt.texture;
+  if (asciiUniforms.uAtlas.value) asciiUniforms.uAtlas.value.dispose();
+  asciiUniforms.uAtlas.value = buildAtlas(cw, ch);
+  asciiUniforms.uGrid.value.set(cols, rows);
+  asciiUniforms.uCell.value.set(cw, ch);
+  pointUniforms.uPx.value = rh / WORLD_H;
+  const newAspect = (cols * cw) / (rows * ch);
+  const changed = Math.abs(newAspect - aspect) > 1e-6;
+  aspect = newAspect;
+  if (sim && changed) restart();
+}
+
+// ---------- screenshot + recording ----------
+let wantShot = false, recorder = null, chunks = [];
+function download(blob, name) {
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+}
+function toggleRecord() {
+  if (recorder) { recorder.stop(); return; }
+  if (typeof MediaRecorder === 'undefined') return;
+  const stream = canvas.captureStream(30);
+  const type = ['video/mp4;codecs=avc1', 'video/webm;codecs=vp9', 'video/webm'].find((m) => MediaRecorder.isTypeSupported(m));
+  if (!type) return;
+  recorder = new MediaRecorder(stream, { mimeType: type, videoBitsPerSecond: 8e6 });
+  chunks = [];
+  recorder.ondataavailable = (e) => e.data.size && chunks.push(e.data);
+  recorder.onstop = () => {
+    download(new Blob(chunks, { type }), `gesture-swarm.${type.startsWith('video/mp4') ? 'mp4' : 'webm'}`);
+    recorder = null; state.recording = false;
+    syncPanel();
+  };
+  recorder.start(); state.recording = true;
+}
+
+// ---------- hand tracking (MediaPipe HandLandmarker, loaded only when the camera is switched on) ----------
+// The video never leaves the browser: each frame goes to the hand model running locally, and only the 21 landmark
+// points come back. classify() turns them into a formation; the middle of the palm becomes the hand point.
+const MP_VERSION = '1.2.3';
+const MP_BASE = `https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@${MP_VERSION}`;
+const HAND_MODEL = 'https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task';
+const video = document.getElementById('video'), camBox = document.getElementById('cam');
+const camCanvas = document.getElementById('cam-c'), camCtx = camCanvas.getContext('2d'), camGesture = document.getElementById('cam-g');
+const camMsg = document.getElementById('cam-msg');
+const BONES = [[0, 1], [1, 2], [2, 3], [3, 4], [0, 5], [5, 6], [6, 7], [7, 8], [5, 9], [9, 10], [10, 11], [11, 12],
+               [9, 13], [13, 14], [14, 15], [15, 16], [13, 17], [17, 18], [18, 19], [19, 20], [0, 17]];
+let landmarker = null, stream = null, lastVideoTime = -1, seen = { form: null, n: 0 }, smooth = null, starting = false;
+
+const dist2 = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
+// Which fingers are out: a fingertip farther from the wrist than its middle joint. Rock sign (index and little finger
+// out, middle and ring folded) is sword rain; no fingers out is a fist; all four out is a burst when spread and the
+// swarm when held together like a flat hand.
+function classify(lm) {
+  const wrist = lm[0], palm = dist2(lm[0], lm[9]);
+  const out = (tip, pip) => dist2(lm[tip], wrist) > dist2(lm[pip], wrist) * 1.12;
+  const idx = out(8, 6), mid = out(12, 10), rng4 = out(16, 14), pinky = out(20, 18);
+  const n = idx + mid + rng4 + pinky;
+  if (idx && pinky && !mid && !rng4) return 'rain';
+  if (n === 0) return 'ball';
+  if (n === 4) return dist2(lm[8], lm[20]) > palm * 1.15 ? 'burst' : 'swarm';
+  return null;
+}
+function camNote(text) { camMsg.textContent = text; camMsg.hidden = !text; }
+async function startCamera() {
+  if (starting) return;
+  starting = true;
+  camNote('Starting the camera...');
+  try {
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) throw Object.assign(new Error('no camera API'), { name: 'NotSupportedError' });
+    stream = await navigator.mediaDevices.getUserMedia({ video: { width: 640, height: 480, facingMode: 'user' }, audio: false });
+    video.srcObject = stream;
+    await video.play();
+    if (!landmarker) {
+      camNote('Loading the hand model...');
+      let vision;
+      try {
+        vision = await import(`${MP_BASE}/vision_bundle.mjs`);
+        const files = await vision.FilesetResolver.forVisionTasks(`${MP_BASE}/wasm`);
+        landmarker = await vision.HandLandmarker.createFromOptions(files, {
+          baseOptions: { modelAssetPath: HAND_MODEL, delegate: 'GPU' }, runningMode: 'VIDEO', numHands: 1,
+        });
+      } catch (err) {
+        throw Object.assign(new Error(String(err && err.message || err)), { name: 'ModelError' });
+      }
+    }
+    state.camera = true; camBox.hidden = false; camNote('');
+  } catch (err) {
+    stopCamera();
+    const name = err && err.name;
+    camNote(name === 'NotAllowedError' || name === 'SecurityError'
+      ? 'Camera blocked. Allow camera access for this page in the browser, then press Use camera again.'
+      : name === 'NotFoundError' || name === 'OverconstrainedError' ? 'No camera found.'
+      : name === 'NotSupportedError' ? 'This browser cannot use the camera here (it needs https or localhost).'
+      : name === 'ModelError' ? 'Hand tracking could not load. It needs an internet connection; check it and try again.'
+      : `The camera could not start (${name || 'unknown error'}).`);
+  } finally {
+    starting = false;
+    syncPanel();
+  }
+}
+function stopCamera() {
+  if (stream) for (const tr of stream.getTracks()) tr.stop();
+  stream = null; video.srcObject = null; state.camera = false; camBox.hidden = true;
+  seen = { form: null, n: 0 }; smooth = null; lastVideoTime = -1;
+  camCtx.clearRect(0, 0, camCanvas.width, camCanvas.height);
+}
+function toggleCamera() { if (state.camera) { stopCamera(); camNote(''); syncPanel(); } else startCamera(); }
+function trackHand() {
+  if (!state.camera || !landmarker || video.readyState < 2 || video.currentTime === lastVideoTime) return;
+  lastVideoTime = video.currentTime;
+  let res;
+  try { res = landmarker.detectForVideo(video, performance.now()); } catch (err) { return; }
+  camCtx.clearRect(0, 0, camCanvas.width, camCanvas.height);
+  const lm = res && res.landmarks && res.landmarks[0];
+  if (!lm) { camGesture.textContent = 'no hand'; seen = { form: null, n: 0 }; return; }
+  camCtx.strokeStyle = 'rgba(70, 240, 140, .9)'; camCtx.lineWidth = 2; camCtx.fillStyle = '#ffc337';
+  camCtx.beginPath();
+  for (const [a, b] of BONES) { camCtx.moveTo(lm[a].x * 320, lm[a].y * 240); camCtx.lineTo(lm[b].x * 320, lm[b].y * 240); }
+  camCtx.stroke();
+  for (const q of lm) camCtx.fillRect(q.x * 320 - 2, q.y * 240 - 2, 4, 4);
+  // The middle of the palm, mirrored so the swarm moves the way the hand does.
+  const px = (lm[0].x + lm[5].x + lm[9].x + lm[13].x + lm[17].x) / 5, py = (lm[0].y + lm[5].y + lm[9].y + lm[13].y + lm[17].y) / 5;
+  const hx = (1 - px) * sim.Wu, hy = (1 - py) * sim.Hu;
+  smooth = smooth ? [smooth[0] + (hx - smooth[0]) * 0.5, smooth[1] + (hy - smooth[1]) * 0.5] : [hx, hy];
+  setHand(sim, smooth[0], smooth[1]);
+  const g = classify(lm);
+  camGesture.textContent = g ? FORM_NAMES[g] : 'hand';
+  if (g === seen.form) seen.n++; else seen = { form: g, n: 1 };
+  if (g && seen.n === 5 && (sim.tour || sim.form !== g)) { state.form = g; setForm(sim, g); lastClick = `gesture: ${FORM_NAMES[g]}`; syncPanel(); }
+}
+
+// ---------- input ----------
+const hint = document.getElementById('hint');
+const hideHint = () => hint.classList.add('gone');
+function toWorld(clientX, clientY) {
+  const rect = canvas.getBoundingClientRect();
+  return [(clientX - rect.left) / rect.width * sim.Wu, (1 - (clientY - rect.top) / rect.height) * sim.Hu];
+}
+canvas.addEventListener('pointermove', (e) => { const [x, y] = toWorld(e.clientX, e.clientY); setHand(sim, x, y); });
+canvas.addEventListener('pointerdown', (e) => {
+  hideHint(); canvas.focus();
+  const [x, y] = toWorld(e.clientX, e.clientY);
+  lastClick = poke(sim, x, y); state.form = 'burst'; syncPanel();
+});
+window.addEventListener('keydown', (e) => {
+  const k = e.key.toLowerCase();
+  // A focused panel button or slider keeps Space, Enter and the arrows for itself.
+  const inControl = e.target instanceof HTMLButtonElement || e.target instanceof HTMLInputElement;
+  if (inControl && (k === ' ' || k === 'enter' || k.startsWith('arrow'))) return;
+  if (e.metaKey || e.ctrlKey || e.altKey) return;
+  hideHint();
+  if (k === ' ') { state.paused = !state.paused; e.preventDefault(); }
+  else if (k === 'r') restart();
+  else if (k >= '1' && k <= '4') changeForm(FORMS[Number(k) - 1]);
+  else if (k === '0' || k === 't') changeForm('tour');
+  else if (k === 'c') toggleCamera();
+  else if (k === 'h') { state.cellIdx = (state.cellIdx + 1) % CELL_SIZES.length; resize(); }
+  else if (k === 's') wantShot = true;
+  else if (k === 'v') toggleRecord();
+  else return;
+  syncPanel();
+});
+window.addEventListener('resize', resize);
+
+/* ---------- panel ---------- */
+const menu = document.getElementById('menu');
+const panel = document.getElementById('panel');
+const cellInput = document.getElementById('cell'), cellOut = document.getElementById('cell-v');
+const recBtn = document.getElementById('rec'), camBtn = document.getElementById('cam-btn');
+panel.addEventListener('submit', (e) => e.preventDefault());
+menu.addEventListener('click', () => {
+  const open = panel.hidden;
+  panel.hidden = !open;
+  menu.setAttribute('aria-expanded', String(open));
+});
+for (const b of panel.querySelectorAll('[data-form]')) {
+  b.addEventListener('click', () => { changeForm(b.dataset.form); syncPanel(); });
+}
+camBtn.addEventListener('click', toggleCamera);
+cellInput.max = String(CELL_SIZES.length - 1);
+cellInput.addEventListener('input', () => { state.cellIdx = Number(cellInput.value); resize(); syncPanel(); });
+document.getElementById('shot').addEventListener('click', () => { wantShot = true; });
+recBtn.addEventListener('click', () => { toggleRecord(); syncPanel(); });
+
+// Keys, gestures and buttons change the same state; this copies it back into the panel.
+function syncPanel() {
+  const shown = sim && sim.tour ? 'tour' : sim ? sim.form : state.form;
+  for (const b of panel.querySelectorAll('[data-form]')) b.setAttribute('aria-pressed', String(b.dataset.form === shown));
+  camBtn.setAttribute('aria-pressed', String(state.camera));
+  camBtn.textContent = state.camera ? 'Camera on' : starting ? 'Starting...' : 'Use camera';
+  cellInput.value = String(state.cellIdx);
+  cellOut.textContent = `${CELL_SIZES[state.cellIdx]} px`;
+  recBtn.setAttribute('aria-pressed', String(state.recording));
+}
+
+// ---------- overlays ----------
+const hudBL = document.getElementById('hud-bl'), hudTR = document.getElementById('hud-tr'),
+      hudTL = document.getElementById('hud-tl'), visitsEl = document.getElementById('visits'),
+      formLabel = document.getElementById('form-label');
+const GESTURES = { swarm: 'flat hand · 1', rain: 'rock sign · 2', burst: 'open palm · 3', ball: 'fist · 4' };
+let labelShown = '';
+function statusLine() {
+  const second = `index.html · ${CELL_SIZES[state.cellIdx]}px cells · grid ${grid.cols}×${grid.rows}${state.camera ? ' · camera on' : ''}${state.paused ? ' · paused' : ''}${lastClick ? ` · last: ${lastClick}` : ''}`;
+  return `${statusText(sim)}\n${second}`;
+}
+function updateOverlays() {
+  hudBL.textContent = statusLine();
+  hudTR.textContent = `◆ t ${sim.t.toFixed(2).padStart(5, '0')}s`;
+  hudTL.textContent = state.recording ? '● REC (V to stop)' : '';
+  const label = `${FORM_NAMES[sim.form]}|${GESTURES[sim.form]}`;
+  if (label !== labelShown) {
+    labelShown = label;
+    formLabel.textContent = FORM_NAMES[sim.form];
+    const small = document.createElement('small');
+    small.textContent = GESTURES[sim.form];
+    formLabel.append(small);
+  }
+  // The visit counter shares the top-left with the REC line, so it steps aside while a recording runs.
+  visitsEl.hidden = state.recording || !visitsEl.textContent;
+}
+
+// ---------- loop ----------
+function draw() {
+  syncView();
+  uploadDynamic();
+  renderer.setRenderTarget(rt); renderer.render(scene, camera);
+  renderer.setRenderTarget(null); renderer.render(asciiScene, screenCam);
+  if (wantShot) { wantShot = false; canvas.toBlob((b) => b && download(b, 'gesture-swarm.png')); }
+  updateOverlays();
+}
+let last = performance.now();
+function frame(now) {
+  const dt = Math.min(0.1, (now - last) / 1000); last = now;
+  trackHand();
+  if (!state.paused) stepSim(sim, dt);
+  draw();
+  requestAnimationFrame(frame);
+}
+
+resize();
+restart();
+syncPanel();
+requestAnimationFrame(frame);
+// Test hook. drawAt(t) restarts the swarm, runs it to t seconds in 1/30 s steps, pauses and draws that frame
+// (background tabs throttle requestAnimationFrame).
+window.__swarm = { state, sim: () => sim, setForm: changeForm, setHand: (x, y) => setHand(sim, x, y), poke: (x, y) => poke(sim, x, y),
+  grid: () => grid, classify,
+  drawAt: (t) => { restart(); while (sim.t + 1e-9 < t) stepSim(sim, Math.min(1 / 30, t - sim.t)); state.paused = true; draw(); return hudBL.textContent; } };
+
+// visit counter: one visit per browser per day, counted by functions/api/visits.js on Cloudflare.
+// If the counter cannot be reached (for example on a local server) it stays hidden.
+(async function showVisits() {
+  const el = document.getElementById('visits');
+  const key = 'gestureswarm-visit-day';
+  const today = new Date().toISOString().slice(0, 10);
+  let counted = false;
+  try { counted = localStorage.getItem(key) === today; } catch (e) { /* storage blocked: count once per load */ }
+  try {
+    const res = await fetch('/api/visits', { method: counted ? 'GET' : 'POST', headers: { accept: 'application/json' } });
+    if (!res.ok) return;
+    const { count } = await res.json();
+    if (!Number.isFinite(count)) return;
+    try { localStorage.setItem(key, today); } catch (e) { /* fine */ }
+    el.textContent = `${new Intl.NumberFormat('en-US').format(count)} ${count === 1 ? 'visit' : 'visits'}`;
+    el.hidden = state.recording;   // updateOverlays owns this from here on, once per frame
+  } catch (e) { /* no counter: nothing to show */ }
+})();
+</script>
+</body>
+</html>
