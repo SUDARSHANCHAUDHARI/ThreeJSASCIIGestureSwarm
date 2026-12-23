@@ -100,6 +100,10 @@ canvas#c:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px;
   pointer-events: none; transition: opacity .6s ease;
 }
 .hint.gone { opacity: 0; }
+@media (max-width: 600px) {
+  #hud-bl { right: 16px; bottom: calc(96px + env(safe-area-inset-bottom, 0px)); white-space: pre-wrap; }
+  .hint { max-width: calc(50% - 75px); }
+}
 
 /* camera preview: mirrored, so it moves like a mirror; the landmarks are drawn on the canvas over it */
 .cam {
